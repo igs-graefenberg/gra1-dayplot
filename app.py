@@ -44,8 +44,7 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
         start_idx = hour * samples_per_hour
         end_idx = start_idx + samples_per_hour
         segment = data_24h[start_idx:end_idx]
-        # Erlaubt hohe Nadelspitzen wie beim BGR-Original (-6.0 bis 6.0 Zeilen)
-        normalized = np.clip(segment / scaling_mms, -6.0, 6.0)
+        normalized = np.clip(segment / scaling_mms, -12.0, 12.0)
         ax.plot(time_mins, hour - normalized, color="black", linewidth=0.25)
 
     ax.set_ylim(23.8, -0.8)
@@ -123,7 +122,7 @@ if submitted:
             
             # Skalierung abgestimmt auf das linke Originalbild (07.08.2025)
             zoom = 10
-            scaling = 0.0022 / zoom
+            scaling = 0.00055 / zoom
             bgr_date_str = selected_date.strftime("%d-%b-%Y").upper()
 
             channels = ["HHZ", "HHN", "HHE"]
