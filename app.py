@@ -59,7 +59,7 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
     return fig
 
 if submitted:
-    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und berechne WWSSN_SP-Simulation..."):
+    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und berechne WWSSN_SP-Simulation... (Dauer ca. 1 Minute)"):
         try:
             t1 = UTCDateTime(f"{selected_date}T00:00:00")
             t2 = t1 + 86400
@@ -194,11 +194,11 @@ st.caption(
 with st.expander("Impressum & Kontakt"):
     st.markdown("""
     **Angaben gemäß § 5 DDG:**<br>
-    *[Dein Name / Name der Initiative oder Einrichtung]*<br>
-    *[Straße und Hausnummer]*<br>
-    *[PLZ und Ort, z. B. 91322 Gräfenberg]*<br><br>
+    *Jochen Gundelfinger / IGS Gräfenberg*<br>
+    *Bahnhofstr. 30*<br>
+    *91322 Gräfenberg*<br><br>
     **Kontakt:**<br>
-    E-Mail: *[deine-email@beispiel.de]*<br><br>
+    E-Mail: *graefenberg-info@web.de*<br><br>
     **Haftungsausschluss:**<br>
     Diese Web-Anwendung dient ausschließlich zu Informations- und Demonstrationszwecken. 
     Für amtliche Erdbebeninformationen wenden Sie sich bitte direkt an den [Erdbebendienst der BGR](https://bund.de).
