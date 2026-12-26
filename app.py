@@ -61,7 +61,7 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
     return fig
 
 if submitted:
-    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und erstelle Dayplots..."):
+    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und erstelle Dayplots... (Dauer ca. 1 Minute)"):
         try:
             t1 = UTCDateTime(f"{selected_date}T00:00:00")
             t2 = t1 + 86400
