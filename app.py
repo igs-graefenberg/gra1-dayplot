@@ -147,10 +147,8 @@ st.caption(
 with st.expander("Impressum & Kontakt"):
     st.markdown("""
     **Angaben gemäß § 5 DDG:**  
-    *IGS Gräfenberg*  
-    
-    *Jochen Gundelfinger*  
-    
+    *IGS Gräfenberg*<br>
+    *Jochen Gundelfinger*<br>
     *Bahnhofstraße 30*  
     *91322 Gräfenberg*  
 
