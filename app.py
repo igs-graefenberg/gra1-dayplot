@@ -4,10 +4,8 @@ from obspy import UTCDateTime
 import datetime
 import matplotlib.pyplot as plt
 
-# "centered" verhindert, dass die Grafik auf riesige Monitorbreiten aufgeblasen wird
 st.set_page_config(page_title="GRA1 Dayplot (3-Komponenten)", layout="centered")
 
-# Schriftgröße der gesamten Eingabemaske leicht vergrößern, damit sie zur Grafik passt
 st.markdown("""
     <style>
     html, body, [class*="css"] {
@@ -17,16 +15,13 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 st.subheader("Seismogramm Dayplot – Station GRA1 (HHZ, HHN, HHE)")
+st.caption("Hinweis: Alle Zeitangaben auf den Achsen sind in UTC (Weltzeit: MEZ − 1 Std. / MESZ − 2 Std.).")
 
 with st.form("dayplot_form"):
-    col1, col2 = st.columns([1, 1])
-    with col1:
-        selected_date = st.date_input(
-            "Datum auswählen:",
-            value=datetime.date.today() - datetime.timedelta(days=1)
-        )
-    with col2:
-        zoom = st.slider("Vergrößerung (Zoom):", min_value=1, max_value=20, value=5)
+    selected_date = st.date_input(
+        "Datum auswählen (UTC):",
+        value=datetime.date.today() - datetime.timedelta(days=1)
+    )
     submitted = st.form_submit_button("Senden")
 
 if submitted:
@@ -38,14 +33,19 @@ if submitted:
 
             st_all = client.get_waveforms("GR", "GRA1", "", "HH?", t1, t2)
             
-            # Filterung wie beim BGR-Original
+            # Filterung wie beim BGR-Original (WWSSN-SP)
             st_all.detrend("demean")
             st_all.detrend("linear")
             st_all.taper(0.001)
             st_all.filter("bandpass", freqmin=0.7, freqmax=2.0, corners=4, zerophase=True)
             st_all.decimate(factor=5)
             
+            # Fester Zoom 10 (5000 / 10 = 500 Counts Skalierung)
+            zoom = 10
             scaling = 5000 / zoom
+
+            # Datum im BGR-Stil formatieren (z. B. 26-DEC-2026)
+            bgr_date_str = selected_date.strftime("%d-%b-%Y").upper()
 
             channels = ["HHZ", "HHN", "HHE"]
             channel_names = {
@@ -59,10 +59,13 @@ if submitted:
                 if len(st_ch) > 0:
                     st.markdown(f"**{channel_names[ch]}**")
                     
-                    # Kompakte Grafikgröße mit passender, normaler Schriftgröße (9 pt)
+                    # Titelzeile im Stil des alten BGR-Systems generieren
+                    bgr_title = f"GRA1 {ch}   {bgr_date_str}   FILTER GRSN_D+G_WWSSN_SP   ZOOM {zoom}   (ZEIT IN UTC)"
+                    
                     fig = st_ch.plot(
                         type="dayplot",
                         interval=60,
+                        title=bgr_title,
                         color=["black"],
                         linewidth=0.45,
                         vertical_scaling_range=scaling,
@@ -74,13 +77,11 @@ if submitted:
                         show=False
                     )
                     
-                    # Dezente, einheitliche Schriftgröße in der Grafik
                     for ax in fig.axes:
                         ax.title.set_fontsize(10)
                         ax.xaxis.label.set_fontsize(9)
                         ax.tick_params(axis="both", which="major", labelsize=8)
 
-                    # Feste Breite statt Strecken auf den ganzen Bildschirm
                     st.pyplot(fig, use_container_width=False)
                     plt.close(fig)
                 else:
