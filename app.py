@@ -26,40 +26,41 @@ with st.form("dayplot_form"):
     submitted = st.form_submit_button("Senden")
 
 if submitted:
-    with st.spinner("Lade Daten und Kalibrierung von der BGR und erstelle Dayplots..."):
+    with st.spinner("Lade Daten von der BGR und erstelle Dayplots..."):
         try:
             client = Client("BGR")
             t1 = UTCDateTime(f"{selected_date}T00:00:00")
             t2 = t1 + 86400
 
-            # Abruf der Wellenformen INKLUSIVE Stations-Kalibrierungsdaten (attach_response=True)
-            st_all = client.get_waveforms("GR", "GRA1", "", "HH?", t1, t2, attach_response=True)
+            # 1. Wellenformen laden (ohne die speicherintensive Komplett-Antwort)
+            st_all = client.get_waveforms("GR", "GRA1", "", "HH?", t1, t2)
             
-            # Trend entfernen & verjüngen (Taper)
+            # 2. Nur die kompakten Empfindlichkeitsfaktoren (Stage-0-Sensitivity) abrufen
+            inv = client.get_stations(
+                network="GR",
+                station="GRA1",
+                channel="HH?",
+                starttime=t1,
+                endtime=t2,
+                level="channel"
+            )
+            
+            # 3. Trend entfernen & kurzperiodischen Filter (0.7 - 2.0 Hz) anwenden
             st_all.detrend("demean")
             st_all.detrend("linear")
             st_all.taper(0.001)
-
-            # Instrumenten-Antwort entfernen -> Umrechnung von Counts in Bodengeschwindigkeit (m/s)
-            # pre_filt schützt vor Rauschverstärkung bei extrem tiefen/hohen Frequenzen
-            st_all.remove_response(
-                output="VEL",
-                pre_filt=(0.05, 0.1, 30.0, 45.0),
-                water_level=60
-            )
-            
-            # Kurzperiodischer Filter wie beim BGR-Original (0.7 - 2.0 Hz)
             st_all.filter("bandpass", freqmin=0.7, freqmax=2.0, corners=4, zerophase=True)
             
-            # Auf 20 Hz herunterrechnen & von m/s in mm/s umrechnen (* 1000)
+            # 4. Auf 20 Hz herunterrechnen & durch Empfindlichkeit teilen -> ergibt m/s
             st_all.decimate(factor=5)
+            st_all.remove_sensitivity(inventory=inv)
+            
+            # 5. Von m/s in mm/s umrechnen (* 1000)
             for tr in st_all:
                 tr.data = tr.data * 1000.0
             
-            # Skalierung für ZOOM 10 in mm/s (entspricht ca. 0.0005 mm/s pro Zeile)
             zoom = 10
             scaling = 0.005 / zoom
-
             bgr_date_str = selected_date.strftime("%d-%b-%Y").upper()
 
             channels = ["HHZ", "HHN", "HHE"]
@@ -72,10 +73,8 @@ if submitted:
             for ch in channels:
                 st_ch = st_all.select(channel=ch)
                 if len(st_ch) > 0:
-                    # Maximalen absoluten Ausschlag des Tages über alle Teilabschnitte (Traces) ermitteln
                     max_vel_mms = max(np.max(np.abs(tr.data)) for tr in st_ch)
                     
-                    # Ausgabe von Kanalname und Maximalwert
                     st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (0,7–2,0 Hz): **`{max_vel_mms:.6f} mm/s`**")
                     
                     bgr_title = f"GRA1 {ch}   {bgr_date_str}   FILTER GRSN_D+G_WWSSN_SP   ZOOM {zoom}   MAX: {max_vel_mms:.5f} mm/s"
