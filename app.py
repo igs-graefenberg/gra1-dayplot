@@ -146,10 +146,11 @@ st.caption(
 
 with st.expander("Impressum & Kontakt"):
     st.markdown("""
-    **Angaben gemäß § 5 DDG:**<br>
-    Max Mustermann<br>
-    Musterstraße 1<br>
-    91322 Gräfenberg<br><br>  
+    **Angaben gemäß § 5 DDG:**
+    IGS Gräfenberg
+    Jochen Gundelfinger
+    Bahnhofstraße 30
+    91322 Gräfenberg  
 
     **Kontakt:**  
     E-Mail: *graefenberg-info at web.de*  
