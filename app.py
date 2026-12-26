@@ -134,3 +134,27 @@ if submitted:
         except Exception as e:
             st.error(f"Fehler bei der Verarbeitung: {e}")
             st.code(traceback.format_exc())
+
+# --- Fußzeile: Datenquelle & Impressum ---
+st.divider()
+st.caption(
+    "**Datenquelle:** Seismologische Rohdaten (Netzwerk GR, Station GRA1 – Gräfenberg-Array) "
+    "bereitgestellt über den FDSN-Webservice der [Bundesanstalt für Geowissenschaften und Rohstoffe (BGR)]"
+    "(https://bund.de). Darstellung und Filterung (0,7–2,0 Hz Bandpass) erfolgen automatisiert "
+    "ohne Gewähr auf Vollständigkeit oder Echtzeitverfügbarkeit."
+)
+
+with st.expander("Impressum & Kontakt"):
+    st.markdown("""
+    **Angaben gemäß § 5 DDG:**  
+    *[IGS Gräfenberg]*  
+    *[Bahnhofstraße 30]*  
+    *[91322 Gräfenberg]*  
+
+    **Kontakt:**  
+    E-Mail: *[graefenberg-info@web.de]*  
+
+    **Haftungsausschluss:**  
+    Diese Web-Anwendung dient ausschließlich zu Informations- und Demonstrationszwecken. 
+    Für amtliche Erdbebeninformationen wenden Sie sich bitte direkt an den [Erdbebendienst der BGR](https://bund.de).
+    """)
