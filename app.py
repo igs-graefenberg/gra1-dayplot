@@ -108,17 +108,35 @@ if submitted:
                 "sensitivity": 1.0
             }
 
-            # Stream für die exakte physikalische mm/s-Messung (0.7 - 2.0 Hz)
+            # Offizielle Empfindlichkeit (Sensitivity) direkt vom BGR-Server abrufen
+            sensitivity = 6.29e8  # Fallback
+            try:
+                sta_url = (
+                    f"https://bgr.de?"
+                    f"net=GR&sta=GRA1&cha=HHZ&starttime={t1.strftime('%Y-%m-%dT%H:%M:%S')}&"
+                    f"endtime={t2.strftime('%Y-%m-%dT%H:%M:%S')}&level=channel&format=text"
+                )
+                sta_text = urllib.request.urlopen(sta_url, timeout=15).read().decode("utf-8")
+                for line in sta_text.splitlines():
+                    if line.startswith("GR|GRA1"):
+                        parts = line.split("|")
+                        if len(parts) > 11 and parts[11]:
+                            sensitivity = float(parts[11])
+                            break
+            except Exception:
+                pass
+
+            # Stream für die physikalische mm/s-Messung (breitbandig 0.1 - 8.0 Hz wie beim BGR-Maximalwert)
             st_vel = st_all.copy()
-            st_vel.filter("bandpass", freqmin=0.7, freqmax=2.0, corners=4, zerophase=True)
+            st_vel.filter("bandpass", freqmin=0.1, freqmax=8.0, corners=4, zerophase=True)
             for tr in st_vel:
-                tr.data = (tr.data / 6.29e8) * 1000.0
+                tr.data = (tr.data / sensitivity) * 1000.0
 
             # Stream für die originale WWSSN_SP-Darstellung
             st_plot = st_all.copy()
             st_plot.simulate(paz_remove=None, paz_simulate=paz_wwssn_sp, pre_filt=(0.2, 0.4, 8.0, 9.5))
             for tr in st_plot:
-                tr.data = (tr.data / 6.29e8) * 1000.0
+                tr.data = (tr.data / sensitivity) * 1000.0
             
             # Skalierung abgestimmt auf das linke Originalbild (07.08.2025)
             zoom = 10
