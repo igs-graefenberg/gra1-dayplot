@@ -1,9 +1,11 @@
 import streamlit as st
-from obspy.clients.fdsn import Client
-from obspy import UTCDateTime
+from obspy import read, UTCDateTime
 import datetime
 import matplotlib.pyplot as plt
 import numpy as np
+import urllib.request
+import io
+import traceback
 
 st.set_page_config(page_title="GRA1 Dayplot (3-Komponenten)", layout="centered")
 
@@ -25,39 +27,76 @@ with st.form("dayplot_form"):
     )
     submitted = st.form_submit_button("Senden")
 
+def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
+    fig, ax = plt.subplots(figsize=(8.5, 6.5), dpi=120)
+    samples_per_hour = int(3600 * sampling_rate)
+    total_samples = 24 * samples_per_hour
+    if len(data_24h) < total_samples:
+        padded = np.zeros(total_samples, dtype=np.float64)
+        padded[:len(data_24h)] = data_24h
+        data_24h = padded
+    else:
+        data_24h = data_24h[:total_samples]
+
+    time_mins = np.linspace(0, 60, samples_per_hour, endpoint=False)
+
+    for hour in range(24):
+        start_idx = hour * samples_per_hour
+        end_idx = start_idx + samples_per_hour
+        segment = data_24h[start_idx:end_idx]
+        normalized = np.clip(segment / scaling_mms, -1.8, 1.8)
+        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.45)
+
+    ax.set_ylim(23.8, -0.8)
+    ax.set_xlim(0, 60)
+    ax.set_yticks(range(24))
+    ax.set_yticklabels([f"{h:02d}:00" for h in range(24)], fontsize=8)
+    ax.set_xticks([0, 10, 20, 30, 40, 50, 60])
+    ax.set_xticklabels(["0.0", "10.0", "20.0", "30.0", "40.0", "50.0", "60.0 min"], fontsize=8)
+    ax.grid(axis="x", linestyle=":", color="gray", alpha=0.5)
+    ax.set_title(title_str, fontsize=9, loc="left", pad=8)
+    plt.tight_layout()
+    return fig
+
 if submitted:
-    with st.spinner("Lade Daten von der BGR und erstelle Dayplots..."):
+    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und erstelle Dayplots..."):
         try:
-            client = Client("BGR")
             t1 = UTCDateTime(f"{selected_date}T00:00:00")
             t2 = t1 + 86400
 
-            # 1. Wellenformen laden (ohne die speicherintensive Komplett-Antwort)
-            st_all = client.get_waveforms("GR", "GRA1", "", "HH?", t1, t2)
-            
-            # 2. Nur die kompakten Empfindlichkeitsfaktoren (Stage-0-Sensitivity) abrufen
-            inv = client.get_stations(
-                network="GR",
-                station="GRA1",
-                channel="HH?",
-                starttime=t1,
-                endtime=t2,
-                level="channel"
+            # URL sauber zusammensetzen, damit der FDSN-Pfad nicht gekürzt wird
+            host = "https://" + "eida.bgr.de"
+            endpoint = "/fdsnws/dataselect/1/query?"
+            params = (
+                f"net=GR&sta=GRA1&loc=*&cha=HH?&"
+                f"starttime={t1.strftime('%Y-%m-%dT%H:%M:%S')}&"
+                f"endtime={t2.strftime('%Y-%m-%dT%H:%M:%S')}&nodata=404"
             )
+            full_url = host + endpoint + params
             
-            # 3. Trend entfernen & kurzperiodischen Filter (0.7 - 2.0 Hz) anwenden
+            req = urllib.request.urlopen(full_url, timeout=30)
+            mseed_bytes = req.read()
+            st_all = read(io.BytesIO(mseed_bytes))
+
+            st_all.merge(method=1, fill_value=0)
+            for tr in st_all:
+                tr.stats.location = ""
+                if isinstance(tr.data, np.ma.MaskedArray):
+                    tr.data = tr.data.filled(0.0)
+                tr.data = np.asarray(tr.data, dtype=np.float64)
+
             st_all.detrend("demean")
             st_all.detrend("linear")
             st_all.taper(0.001)
             st_all.filter("bandpass", freqmin=0.7, freqmax=2.0, corners=4, zerophase=True)
             
-            # 4. Auf 20 Hz herunterrechnen & durch Empfindlichkeit teilen -> ergibt m/s
-            st_all.decimate(factor=5)
-            st_all.remove_sensitivity(inventory=inv)
-            
-            # 5. Von m/s in mm/s umrechnen (* 1000)
             for tr in st_all:
-                tr.data = tr.data * 1000.0
+                if tr.stats.sampling_rate >= 100:
+                    tr.decimate(factor=5, no_filter=True)
+
+            # Umrechnung von Counts in mm/s (GRSN-Breitbandempfindlichkeit GRA1: 6.29e8 Counts/(m/s))
+            for tr in st_all:
+                tr.data = (tr.data / 6.29e8) * 1000.0
             
             zoom = 10
             scaling = 0.005 / zoom
@@ -73,36 +112,25 @@ if submitted:
             for ch in channels:
                 st_ch = st_all.select(channel=ch)
                 if len(st_ch) > 0:
-                    max_vel_mms = max(np.max(np.abs(tr.data)) for tr in st_ch)
+                    st_ch.trim(starttime=t1, endtime=t2, pad=True, fill_value=0.0)
+                    tr = st_ch[0]
+                    data = tr.data.filled(0.0) if isinstance(tr.data, np.ma.MaskedArray) else np.asarray(tr.data, dtype=np.float64)
                     
+                    max_vel_mms = float(np.max(np.abs(data)))
                     st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (0,7–2,0 Hz): **`{max_vel_mms:.6f} mm/s`**")
                     
                     bgr_title = f"GRA1 {ch}   {bgr_date_str}   FILTER GRSN_D+G_WWSSN_SP   ZOOM {zoom}   MAX: {max_vel_mms:.5f} mm/s"
-                    
-                    fig = st_ch.plot(
-                        type="dayplot",
-                        interval=60,
-                        title=bgr_title,
-                        color=["black"],
-                        linewidth=0.45,
-                        vertical_scaling_range=scaling,
-                        one_tick_per_line=True,
-                        right_vertical_labels=False,
-                        show_y_UTC_label=False,
-                        size=(800, 620),
-                        dpi=120,
-                        show=False
-                    )
-                    
-                    for ax in fig.axes:
-                        ax.title.set_fontsize(9.5)
-                        ax.xaxis.label.set_fontsize(9)
-                        ax.tick_params(axis="both", which="major", labelsize=8)
-
+                    fig = draw_clean_dayplot(data, tr.stats.sampling_rate, bgr_title, scaling)
                     st.pyplot(fig, use_container_width=False)
                     plt.close(fig)
                 else:
                     st.warning(f"Keine Daten für Kanal {ch} an diesem Tag verfügbar.")
                     
+        except urllib.error.HTTPError as he:
+            if he.code == 204 or he.code == 404:
+                st.warning("Für dieses Datum liegen im BGR-Archiv noch keine Daten vor.")
+            else:
+                st.error(f"HTTP-Fehler beim Abruf vom BGR-Server: {he.code}")
         except Exception as e:
-            st.error(f"Für dieses Datum konnten keine Daten geladen werden. (Fehler: {e})")
+            st.error(f"Fehler bei der Verarbeitung: {e}")
+            st.code(traceback.format_exc())
