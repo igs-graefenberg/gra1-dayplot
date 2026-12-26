@@ -147,9 +147,9 @@ st.caption(
 with st.expander("Impressum & Kontakt"):
     st.markdown("""
     **Angaben gemäß § 5 DDG:**
-    IGS Gräfenberg
-    Jochen Gundelfinger
-    Bahnhofstraße 30
+    IGS Gräfenberg,
+    Jochen Gundelfinger,
+    Bahnhofstraße 30,
     91322 Gräfenberg  
 
     **Kontakt:**  
