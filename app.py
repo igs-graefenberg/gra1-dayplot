@@ -28,7 +28,7 @@ with st.form("dayplot_form"):
     submitted = st.form_submit_button("Senden")
 
 def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
-    fig, ax = plt.subplots(figsize=(8.5, 6.5), dpi=150)
+    fig, ax = plt.subplots(figsize=(8.5, 6.5), dpi=180)
     samples_per_hour = int(3600 * sampling_rate)
     total_samples = 24 * samples_per_hour
     if len(data_24h) < total_samples:
@@ -44,10 +44,10 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
         start_idx = hour * samples_per_hour
         end_idx = start_idx + samples_per_hour
         segment = data_24h[start_idx:end_idx]
-        # Erlaubt höhere Ausschläge über die Nachbarzeile hinaus (-2.5 bis 2.5)
-        normalized = np.clip(segment / scaling_mms, -2.5, 2.5)
-        # Feine Haarlinie (linewidth=0.2) für gestochen scharfe Ausschläge
-        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.2)
+        # Erlaubt weit hinausragende Nadelspitzen wie beim BGR-Original (-4.0 bis 4.0)
+        normalized = np.clip(segment / scaling_mms, -4.0, 4.0)
+        # Sehr feine Haarlinie (0.15) für ruhige Nulllinie
+        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.15)
 
     ax.set_ylim(23.8, -0.8)
     ax.set_xlim(0, 60)
@@ -55,13 +55,13 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
     ax.set_yticklabels([f"{h:02d}:00" for h in range(24)], fontsize=8)
     ax.set_xticks([0, 10, 20, 30, 40, 50, 60])
     ax.set_xticklabels(["0.0", "10.0", "20.0", "30.0", "40.0", "50.0", "60.0 min"], fontsize=8)
-    ax.grid(axis="x", linestyle=":", color="gray", alpha=0.5)
+    ax.grid(axis="x", linestyle=":", color="gray", alpha=0.4)
     ax.set_title(title_str, fontsize=9, loc="left", pad=8)
     plt.tight_layout()
     return fig
 
 if submitted:
-    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und erstelle Dayplots... (Dauer ca. 1 Minute)"):
+    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und erstelle Dayplots..."):
         try:
             t1 = UTCDateTime(f"{selected_date}T00:00:00")
             t2 = t1 + 86400
@@ -86,11 +86,13 @@ if submitted:
                     tr.data = tr.data.filled(0.0)
                 tr.data = np.asarray(tr.data, dtype=np.float64)
 
+            # Trend entfernen & WWSSN-SP-nahen Kurzperiodenfilter (1.2 - 4.5 Hz) anwenden
             st_all.detrend("demean")
             st_all.detrend("linear")
             st_all.taper(0.001)
-            st_all.filter("bandpass", freqmin=0.7, freqmax=2.0, corners=4, zerophase=True)
+            st_all.filter("bandpass", freqmin=1.2, freqmax=4.5, corners=4, zerophase=True)
             
+            # Auf 20 Hz herunterrechnen (entspricht exakt den alten BHZ-Daten!)
             for tr in st_all:
                 if tr.stats.sampling_rate >= 100:
                     tr.decimate(factor=5, no_filter=True)
@@ -99,9 +101,9 @@ if submitted:
             for tr in st_all:
                 tr.data = (tr.data / 6.29e8) * 1000.0
             
-            # Höhere Ausschläge (kleinerer Teiler = 3x höhere Amplituden als vorher)
+            # Abgestimmte Skalierung für ZOOM 10 bei 1.2 - 4.5 Hz
             zoom = 10
-            scaling = 0.004 / zoom
+            scaling = 0.008 / zoom
             bgr_date_str = selected_date.strftime("%d-%b-%Y").upper()
 
             channels = ["HHZ", "HHN", "HHE"]
@@ -119,7 +121,7 @@ if submitted:
                     data = tr.data.filled(0.0) if isinstance(tr.data, np.ma.MaskedArray) else np.asarray(tr.data, dtype=np.float64)
                     
                     max_vel_mms = float(np.max(np.abs(data)))
-                    st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (0,7–2,0 Hz): **`{max_vel_mms:.6f} mm/s`**")
+                    st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (1,2–4,5 Hz): **`{max_vel_mms:.6f} mm/s`**")
                     
                     bgr_title = f"GRA1 {ch}   {bgr_date_str}   FILTER GRSN_D+G_WWSSN_SP   ZOOM {zoom}   MAX: {max_vel_mms:.5f} mm/s"
                     fig = draw_clean_dayplot(data, tr.stats.sampling_rate, bgr_title, scaling)
@@ -142,7 +144,7 @@ st.divider()
 st.caption(
     "**Datenquelle:** Seismologische Rohdaten (Netzwerk GR, Station GRA1 – Gräfenberg-Array) "
     "bereitgestellt über den FDSN-Webservice der [Bundesanstalt für Geowissenschaften und Rohstoffe (BGR)]"
-    "(https://bund.de). Darstellung und Filterung (0,7–2,0 Hz Bandpass) erfolgen automatisiert "
+    "(https://bund.de). Darstellung und Filterung (1,2–4,5 Hz Bandpass) erfolgen automatisiert "
     "ohne Gewähr auf Vollständigkeit oder Echtzeitverfügbarkeit."
 )
 
