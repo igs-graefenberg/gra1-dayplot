@@ -28,7 +28,7 @@ with st.form("dayplot_form"):
     submitted = st.form_submit_button("Senden")
 
 def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
-    fig, ax = plt.subplots(figsize=(8.5, 6.5), dpi=120)
+    fig, ax = plt.subplots(figsize=(8.5, 6.5), dpi=150)
     samples_per_hour = int(3600 * sampling_rate)
     total_samples = 24 * samples_per_hour
     if len(data_24h) < total_samples:
@@ -44,8 +44,10 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
         start_idx = hour * samples_per_hour
         end_idx = start_idx + samples_per_hour
         segment = data_24h[start_idx:end_idx]
-        normalized = np.clip(segment / scaling_mms, -1.8, 1.8)
-        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.35)
+        # Erlaubt höhere Ausschläge über die Nachbarzeile hinaus (-2.5 bis 2.5)
+        normalized = np.clip(segment / scaling_mms, -2.5, 2.5)
+        # Feine Haarlinie (linewidth=0.2) für gestochen scharfe Ausschläge
+        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.2)
 
     ax.set_ylim(23.8, -0.8)
     ax.set_xlim(0, 60)
@@ -97,9 +99,9 @@ if submitted:
             for tr in st_all:
                 tr.data = (tr.data / 6.29e8) * 1000.0
             
-            # Feinere Skalierung (0.012 / zoom) für ruhigeres Grundrauschen
+            # Höhere Ausschläge (kleinerer Teiler = 3x höhere Amplituden als vorher)
             zoom = 10
-            scaling = 0.012 / zoom
+            scaling = 0.004 / zoom
             bgr_date_str = selected_date.strftime("%d-%b-%Y").upper()
 
             channels = ["HHZ", "HHN", "HHE"]
@@ -146,16 +148,13 @@ st.caption(
 
 with st.expander("Impressum & Kontakt"):
     st.markdown("""
-    **Angaben gemäß § 5 DDG:**
-    IGS Gräfenberg,
-    Jochen Gundelfinger,
-    Bahnhofstraße 30,
-    91322 Gräfenberg  
-
-    **Kontakt:**  
-    E-Mail: *graefenberg-info at web.de*  
-
-    **Haftungsausschluss:**  
+    **Angaben gemäß § 5 DDG:**<br>
+    *[Dein Name / Name der Initiative oder Einrichtung]*<br>
+    *[Straße und Hausnummer]*<br>
+    *[PLZ und Ort, z. B. 91322 Gräfenberg]*<br><br>
+    **Kontakt:**<br>
+    E-Mail: *[deine-email@beispiel.de]*<br><br>
+    **Haftungsausschluss:**<br>
     Diese Web-Anwendung dient ausschließlich zu Informations- und Demonstrationszwecken. 
     Für amtliche Erdbebeninformationen wenden Sie sich bitte direkt an den [Erdbebendienst der BGR](https://bund.de).
-    """)
+    """, unsafe_allow_html=True)
