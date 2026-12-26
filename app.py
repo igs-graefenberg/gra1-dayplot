@@ -45,7 +45,7 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
         end_idx = start_idx + samples_per_hour
         segment = data_24h[start_idx:end_idx]
         normalized = np.clip(segment / scaling_mms, -1.8, 1.8)
-        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.45)
+        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.35)
 
     ax.set_ylim(23.8, -0.8)
     ax.set_xlim(0, 60)
@@ -64,7 +64,6 @@ if submitted:
             t1 = UTCDateTime(f"{selected_date}T00:00:00")
             t2 = t1 + 86400
 
-            # URL sauber zusammensetzen, damit der FDSN-Pfad nicht gekürzt wird
             host = "https://" + "eida.bgr.de"
             endpoint = "/fdsnws/dataselect/1/query?"
             params = (
@@ -98,8 +97,9 @@ if submitted:
             for tr in st_all:
                 tr.data = (tr.data / 6.29e8) * 1000.0
             
+            # Feinere Skalierung (0.012 / zoom) für ruhigeres Grundrauschen
             zoom = 10
-            scaling = 0.005 / zoom
+            scaling = 0.012 / zoom
             bgr_date_str = selected_date.strftime("%d-%b-%Y").upper()
 
             channels = ["HHZ", "HHN", "HHE"]
