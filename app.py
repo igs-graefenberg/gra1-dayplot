@@ -44,10 +44,9 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
         start_idx = hour * samples_per_hour
         end_idx = start_idx + samples_per_hour
         segment = data_24h[start_idx:end_idx]
-        # Erlaubt weit hinausragende Nadelspitzen wie beim BGR-Original (-4.0 bis 4.0)
-        normalized = np.clip(segment / scaling_mms, -4.0, 4.0)
-        # Sehr feine Haarlinie (0.15) für ruhige Nulllinie
-        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.15)
+        # Erlaubt hohe Nadelspitzen wie beim BGR-Original (-6.0 bis 6.0 Zeilen)
+        normalized = np.clip(segment / scaling_mms, -6.0, 6.0)
+        ax.plot(time_mins, hour - normalized, color="black", linewidth=0.25)
 
     ax.set_ylim(23.8, -0.8)
     ax.set_xlim(0, 60)
@@ -61,7 +60,7 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
     return fig
 
 if submitted:
-    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und erstelle Dayplots..."):
+    with st.spinner("Lade MiniSEED-Daten direkt vom BGR-Server und berechne WWSSN_SP-Simulation..."):
         try:
             t1 = UTCDateTime(f"{selected_date}T00:00:00")
             t2 = t1 + 86400
@@ -86,24 +85,45 @@ if submitted:
                     tr.data = tr.data.filled(0.0)
                 tr.data = np.asarray(tr.data, dtype=np.float64)
 
-            # Trend entfernen & WWSSN-SP-nahen Kurzperiodenfilter (1.2 - 4.5 Hz) anwenden
             st_all.detrend("demean")
             st_all.detrend("linear")
             st_all.taper(0.001)
-            st_all.filter("bandpass", freqmin=1.2, freqmax=4.5, corners=4, zerophase=True)
             
-            # Auf 20 Hz herunterrechnen (entspricht exakt den alten BHZ-Daten!)
+            # Auf 20 Hz herunterrechnen (entspricht exakt den alten BH-Daten)
             for tr in st_all:
                 if tr.stats.sampling_rate >= 100:
                     tr.decimate(factor=5, no_filter=True)
 
-            # Umrechnung von Counts in mm/s (GRSN-Breitbandempfindlichkeit GRA1: 6.29e8 Counts/(m/s))
-            for tr in st_all:
+            # 1. Echte Bodengeschwindigkeit in mm/s berechnen (für den Tagesmaximalwert)
+            # und für den Plot die originale WWSSN_SP-Seismometer-Kennlinie simulieren
+            paz_wwssn_sp = {
+                "poles": [
+                    -3.725 + 6.220j,
+                    -3.725 - 6.220j,
+                    -5.612 + 0.0j,
+                    -13.24 + 0.0j,
+                    -21.08 + 0.0j
+                ],
+                "zeros": [0j, 0j, 0j],
+                "gain": 1.0,
+                "sensitivity": 1.0
+            }
+
+            # Stream für die exakte physikalische mm/s-Messung (0.7 - 2.0 Hz)
+            st_vel = st_all.copy()
+            st_vel.filter("bandpass", freqmin=0.7, freqmax=2.0, corners=4, zerophase=True)
+            for tr in st_vel:
+                tr.data = (tr.data / 6.29e8) * 1000.0
+
+            # Stream für die originale WWSSN_SP-Darstellung
+            st_plot = st_all.copy()
+            st_plot.simulate(paz_remove=None, paz_simulate=paz_wwssn_sp, pre_filt=(0.2, 0.4, 8.0, 9.5))
+            for tr in st_plot:
                 tr.data = (tr.data / 6.29e8) * 1000.0
             
-            # Abgestimmte Skalierung für ZOOM 10 bei 1.2 - 4.5 Hz
+            # Skalierung abgestimmt auf das linke Originalbild (07.08.2025)
             zoom = 10
-            scaling = 0.008 / zoom
+            scaling = 0.0022 / zoom
             bgr_date_str = selected_date.strftime("%d-%b-%Y").upper()
 
             channels = ["HHZ", "HHN", "HHE"]
@@ -114,17 +134,23 @@ if submitted:
             }
 
             for ch in channels:
-                st_ch = st_all.select(channel=ch)
-                if len(st_ch) > 0:
-                    st_ch.trim(starttime=t1, endtime=t2, pad=True, fill_value=0.0)
-                    tr = st_ch[0]
-                    data = tr.data.filled(0.0) if isinstance(tr.data, np.ma.MaskedArray) else np.asarray(tr.data, dtype=np.float64)
+                st_ch_plot = st_plot.select(channel=ch)
+                st_ch_vel = st_vel.select(channel=ch)
+                if len(st_ch_plot) > 0:
+                    st_ch_plot.trim(starttime=t1, endtime=t2, pad=True, fill_value=0.0)
+                    st_ch_vel.trim(starttime=t1, endtime=t2, pad=True, fill_value=0.0)
                     
-                    max_vel_mms = float(np.max(np.abs(data)))
-                    st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (1,2–4,5 Hz): **`{max_vel_mms:.6f} mm/s`**")
+                    tr_plot = st_ch_plot[0]
+                    tr_vel = st_ch_vel[0]
+                    
+                    data_plot = tr_plot.data.filled(0.0) if isinstance(tr_plot.data, np.ma.MaskedArray) else np.asarray(tr_plot.data, dtype=np.float64)
+                    data_vel = tr_vel.data.filled(0.0) if isinstance(tr_vel.data, np.ma.MaskedArray) else np.asarray(tr_vel.data, dtype=np.float64)
+                    
+                    max_vel_mms = float(np.max(np.abs(data_vel)))
+                    st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (0,7–2,0 Hz): **`{max_vel_mms:.6f} mm/s`**")
                     
                     bgr_title = f"GRA1 {ch}   {bgr_date_str}   FILTER GRSN_D+G_WWSSN_SP   ZOOM {zoom}   MAX: {max_vel_mms:.5f} mm/s"
-                    fig = draw_clean_dayplot(data, tr.stats.sampling_rate, bgr_title, scaling)
+                    fig = draw_clean_dayplot(data_plot, tr_plot.stats.sampling_rate, bgr_title, scaling)
                     st.pyplot(fig, use_container_width=False)
                     plt.close(fig)
                 else:
@@ -144,7 +170,7 @@ st.divider()
 st.caption(
     "**Datenquelle:** Seismologische Rohdaten (Netzwerk GR, Station GRA1 – Gräfenberg-Array) "
     "bereitgestellt über den FDSN-Webservice der [Bundesanstalt für Geowissenschaften und Rohstoffe (BGR)]"
-    "(https://bund.de). Darstellung und Filterung (1,2–4,5 Hz Bandpass) erfolgen automatisiert "
+    "(https://bund.de). Darstellung und WWSSN_SP-Simulation erfolgen automatisiert "
     "ohne Gewähr auf Vollständigkeit oder Echtzeitverfügbarkeit."
 )
 
