@@ -53,6 +53,8 @@ def draw_clean_dayplot(data_24h, sampling_rate, title_str, scaling_mms):
     ax.set_yticklabels([f"{h:02d}:00" for h in range(24)], fontsize=8)
     ax.set_xticks([0, 10, 20, 30, 40, 50, 60])
     ax.set_xticklabels(["0.0", "10.0", "20.0", "30.0", "40.0", "50.0", "60.0 min"], fontsize=8)
+    ax.set_xticks(range(0, 61, 2), minor=True)
+    ax.tick_params(axis="x", which="minor", length=3, color="black")
     ax.grid(axis="x", linestyle=":", color="gray", alpha=0.4)
     ax.set_title(title_str, fontsize=9, loc="left", pad=8)
     plt.tight_layout()
