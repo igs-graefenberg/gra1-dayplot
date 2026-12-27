@@ -164,7 +164,7 @@ if submitted:
                     data_vel = tr_vel.data.filled(0.0) if isinstance(tr_vel.data, np.ma.MaskedArray) else np.asarray(tr_vel.data, dtype=np.float64)
                     
                     max_vel_mms = float(np.max(np.abs(data_vel)))
-                    st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (0,7–2,0 Hz): **`{max_vel_mms:.6f} mm/s`**")
+                    st.markdown(f"**{channel_names[ch]}** — Tagesmaximalwert (0,1–8,0 Hz): **`{max_vel_mms:.6f} mm/s`**")
                     
                     bgr_title = f"GRA1 {ch}   {bgr_date_str}   FILTER GRSN_D+G_WWSSN_SP   ZOOM {zoom}   MAX: {max_vel_mms:.5f} mm/s"
                     fig = draw_clean_dayplot(data_plot, tr_plot.stats.sampling_rate, bgr_title, scaling)
